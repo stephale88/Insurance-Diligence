@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Risk, EH&amp;B, Retirement Diligence</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--text:#0f1b33;--muted:#64708a;--line:#e3e8f0;--brand:#12306b;--soft:#eef2fa;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--card:#131c2e;--text:#e8edf7;--muted:#93a0b8;--line:#243049;--brand:#7ea6ff;--soft:#1a2540}}
+html,body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.muted{color:var(--muted)}.line{border-color:var(--line)}.soft{background:var(--soft)}.brand{color:var(--brand)}
+input[type=range]{accent-color:#2f5bd8;width:100%}
+.num{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:2px 6px;width:5.5rem;text-align:right;color:var(--text)}
+.bar{transition:height .35s ease}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const { useState, useMemo, useRef, useEffect } = React;
+const html = htm.bind(React.createElement);
+
+/* ---- Document requests: [id, category, title, filename keywords] ---- */
+const REQS=[
+["r1","P&C","5-year loss runs, all lines",["loss","run","claims"]],
+["r2","P&C","Statement of values / property schedules",["sov","schedule","values","property"]],
+["r3","P&C","Policies, binders & dec pages (GL, umbrella, D&O, cyber)",["policy","dec","binder","umbrella","gl_"]],
+["r4","P&C","Workers’ comp experience mod worksheet",["mod","ncci","wc","workers"]],
+["r5","P&C","Fleet schedule & MVR program",["fleet","mvr","auto"]],
+["r6","D&O / Cyber","D&O policy, change-in-control terms & tail quote",["d&o","do_","tail","runoff","run-off"]],
+["r7","D&O / Cyber","Cyber questionnaire / security attestation",["cyber","security","mfa","soc"]],
+["r8","D&O / Cyber","Incident log & regulatory notices",["incident","breach","notice"]],
+["r9","Health & Benefits","Plan funding docs & stop-loss contracts",["stop","funding","aso","stoploss"]],
+["r10","Health & Benefits","Large claimant & renewal reports",["renewal","large","lcr"]],
+["r11","Health & Benefits","Form 5500s, SPDs & plan documents (health & welfare)",["5500","spd","erisa"]],
+["r12","Health & Benefits","Census & employer contribution schedules",["census","contribution","rates"]],
+["r13","Financial Compliance","ACA filings (1094/1095-C)",["1094","1095","aca"]],
+["r14","Financial Compliance","Nondiscrimination testing results",["nondiscrim","testing","ndt"]],
+["r15","Financial Compliance","Collateral / LOC / loss-fund statements",["collateral","loc","letter","fund"]],
+["r16","Financial Compliance","Premium audit reports & accruals",["audit","premium","accrual"]],
+["r17","Financial Compliance","Surplus-lines & premium tax filings",["tax","surplus"]],
+["r18","Retirement","Plan documents, adoption agreements & amendments",["401k","403b","adoption","amendment","pension","retirement"]],
+["r19","Retirement","Form 5500 & independent plan audit report (retirement)",["plan_audit","plan audit","qpa","audit_401k"]],
+["r20","Retirement","ADP/ACP, coverage & top-heavy testing results",["adp","acp","topheavy","top-heavy","coverage"]],
+["r21","Retirement","Fiduciary governance: committee minutes, IPS & fee reviews",["ips","fiduciary","committee","minutes"]],
+["r22","Retirement","Recordkeeper / TPA / advisor agreements & 408(b)(2) fee disclosures",["recordkeeper","408b2","fee","disclosure","tpa"]],
+["r23","Retirement","Contribution remittance, late-deposit & match true-up records",["remittance","deposit","payroll","match"]],
+["r24","Retirement","DB plan actuarial valuation, funding & PBGC filings",["actuarial","pbgc","afts","valuation"]],
+["r25","Retirement","Correction history (EPCRS/VCP/DFVC) & IRS/DOL audit correspondence",["epcrs","vcp","dfvc","correction"]],
+["r26","Retirement","ERISA fidelity bond & fiduciary liability policy",["bond","erisa_bond"]]
+];
+const REQ=Object.fromEntries(REQS.map(r=>[r[0],r]));
+const CHECK={
+"P&C":[["Review 5-year loss runs for all lines","r1"],["Verify property schedules & valuations (SOV)","r2"],["Confirm GL/umbrella limits and exclusions","r3"],["Assess workers’ comp experience mod & open claims","r4"],["Check fleet / auto safety and MVR program","r5"]],
+"D&O / Cyber":[["Confirm D&O tail (run-off) availability & pricing","r6"],["Review change-in-control provisions","r6"],["Assess cyber controls (MFA, EDR, backups)","r7"],["Review prior incidents & regulatory notices","r8"],["Verify EPL / fiduciary / crime coverage in place","r3"]],
+"Health & Benefits":[["Analyze plan funding (fully vs. self-insured) & stop-loss","r9"],["Review large claimants and renewal trend","r10"],["Audit 5500s, SPDs & plan documents","r11"],["Evaluate retiree / COBRA liabilities","r11"],["Benchmark employer contribution strategy","r12"]],
+"Financial Compliance":[["Validate ACA reporting (1094/1095-C)","r13"],["Confirm ERISA & nondiscrimination testing","r14"],["Review collateral / LOCs and loss-fund balances","r15"],["Reconcile premium audits & accruals","r16"],["Check surplus-lines & premium tax filings","r17"]],
+"Retirement":[["Review plan documents, amendments & operational compliance","r18"],["Review Form 5500 and plan audit findings","r19"],["Confirm ADP/ACP, coverage & top-heavy testing","r20"],["Evaluate fiduciary governance & fee benchmarking","r21"],["Review service agreements & fee disclosures","r22"],["Verify timely deposits & match calculations","r23"],["Assess DB plan funding, PBGC & withdrawal liability","r24"],["Review correction history & IRS/DOL exposure","r25"],["Confirm ERISA bond & fiduciary liability coverage","r26"]]
+};
+const CATS=Object.keys(CHECK);
+const ICON={"P&C":"🏢","D&O / Cyber":"🛡️","Health & Benefits":"❤️","Financial Compliance":"📑","Retirement":"🏦"};
+const STATUSES=["Requested","Received","In review","Accepted"];
+const SCOL={Requested:"#94a3b8",Received:"#2f5bd8",["In review"]:"#f59e0b",Accepted:"#10b981"};
+
+const METRICS=[["P&C loss ratio (5-yr avg, %)",1],["Workers’ comp experience mod",1],["Benefits cost per employee ($)",1],["Employer health contribution share (%)",-1],["Cyber limit ($M)",-1],["D&O limit ($M)",-1],["Open compliance exceptions (#)",1],["Retirement plan total fees (bps of assets)",1],["Retirement plan participation rate (%)",-1],["Average employee deferral rate (%)",-1],["DB plan funded status (%)",-1],["Late-deposit / correction events (#)",1]];
+const TCOR=[["prem","P&C insurance premiums"],["dopre","D&O / Cyber premiums"],["ret","Retained losses (deductibles / SIR)"],["unins","Uninsured & hidden costs"],["admin","Broker, TPA & admin fees"],["coll","Collateral & financing cost"],["rc","Risk control & loss prevention"],["eb","Employer health & welfare benefits cost"],["rp","Employer retirement plan cost (match, fees)"]];
+const num=(v)=>{const x=parseFloat(v);return isNaN(x)?undefined:x;};
+const riskOf=(r)=>{if(r.t==null||r.b==null)return "Not rated";if(r.b===0)return r.dir*(r.t-r.b)>0?"High":"Low";const v=r.dir*(r.t-r.b)/Math.abs(r.b);return v<=0.05?"Low":v<=0.15?"Medium":"High";};
+const BADGE={Low:"bg-emerald-100 text-emerald-800 ring-emerald-300",Medium:"bg-amber-100 text-amber-800 ring-amber-300",High:"bg-rose-100 text-rose-800 ring-rose-300","Not rated":"bg-slate-100 text-slate-600 ring-slate-300"};
+const DOT={Low:"#10b981",Medium:"#f59e0b",High:"#e11d48","Not rated":"#94a3b8"};
+const fmtM=(n)=>(n<0?"-":"")+"$"+Math.abs(n).toFixed(2)+"M";
+const fk=(n)=>"$"+Math.round(n).toLocaleString()+"K";
+const INIT={reqs:{},unassigned:[],manual:{},tcor:{inc:true,v:{},p:{}},bench:{},calc:{}};
+const nfiles=(S,id)=>((S.reqs[id]||{}).files||[]).length;
+const statusOf=(S,id)=>(S.reqs[id]||{}).status||"Requested";
+const evidenced=(S,id)=>nfiles(S,id)>0;
+
+function Progress({pct,color}){return html`<div class="h-2 w-full rounded-full soft overflow-hidden"><div class="h-2 rounded-full" style=${{width:pct+"%",background:color||"#2f5bd8",transition:"width .3s"}}></div></div>`;}
+
+function Checklist({S,upd}){
+  const doneOf=(c,i)=>!!S.manual[c+i]||evidenced(S,CHECK[c][i][1]);
+  const total=CATS.reduce((a,c)=>a+CHECK[c].length,0);
+  const cnt=(c)=>CHECK[c].filter((_,i)=>doneOf(c,i)).length;
+  const all=CATS.reduce((a,c)=>a+cnt(c),0), pct=Math.round(all/total*100);
+  const auto=CATS.reduce((a,c)=>a+CHECK[c].filter((x,i)=>evidenced(S,x[1])).length,0);
+  return html`<div class="space-y-5">
+    <div class="card p-5"><div class="flex items-end justify-between mb-3"><div><div class="text-sm muted">Overall diligence progress</div><div class="text-3xl font-semibold">${pct}%</div></div><div class="text-sm muted text-right">${all} of ${total} complete<br/>${auto} auto-addressed by uploaded files</div></div><${Progress} pct=${pct} color="#12306b"/></div>
+    <div class="grid md:grid-cols-2 gap-5">${CATS.map(c=>html`<div key=${c} class="card p-5">
+      <div class="flex items-center justify-between mb-2"><h3 class="font-semibold">${ICON[c]} ${c}</h3><span class="text-xs muted">${cnt(c)}/${CHECK[c].length}</span></div>
+      <${Progress} pct=${cnt(c)/CHECK[c].length*100}/>
+      <ul class="mt-4 space-y-3">${CHECK[c].map(([t,r],i)=>{const ev=evidenced(S,r);return html`<li key=${i}><label class="flex gap-3 items-start text-sm" style=${{cursor:ev?"default":"pointer"}}>
+        <input type="checkbox" class="mt-1 h-4 w-4" checked=${doneOf(c,i)} disabled=${ev} onChange=${()=>upd(s=>({...s,manual:{...s.manual,[c+i]:!s.manual[c+i]}}))}/>
+        <span><span style=${{opacity:doneOf(c,i)?0.55:1}}>${t}</span><br/>
+        <span class="text-xs muted">${ev?"✓ Auto-addressed · "+nfiles(S,r)+" file(s) on “"+REQ[r][2]+"”":"Needs: "+REQ[r][2]}</span></span></label></li>`;})}</ul></div>`)}</div></div>`;
+}
+
+function Docs({S,upd,svc}){
+  const [busy,setBusy]=useState(false);
+  const total=REQS.length, got=REQS.filter(r=>evidenced(S,r[0])).length;
+  const match=(name)=>{const n=name.toLowerCase();let best=null,bs=0;REQS.forEach(r=>{const s=r[3].filter(k=>n.includes(k)).length;if(s>bs){bs=s;best=r[0];}});return best;};
+  const add=async(files,forced)=>{
+    if(!svc.assets){svc.setMsg("Uploads aren’t available in this view. Open the published page as an editor.");return;}
+    setBusy(true);svc.setMsg("");
+    for(const f of files){
+      try{const u=await svc.assets.upload(f);const e={id:u.id,url:u.url,name:f.name,at:Date.now()};const rid=forced||match(f.name);
+        upd(s=>rid?{...s,reqs:{...s.reqs,[rid]:{status:(s.reqs[rid]||{}).status&&(s.reqs[rid]||{}).status!=="Requested"?s.reqs[rid].status:"Received",files:[...((s.reqs[rid]||{}).files||[]),e]}}}:{...s,unassigned:[...s.unassigned,e]});
+      }catch(err){svc.setMsg("Could not upload "+f.name+": "+((err&&err.message)||"unsupported type or size. Use PDF, image, CSV, text or JSON, up to 20 MB."));}
+    }
+    setBusy(false);
+  };
+  const assign=(e,rid)=>upd(s=>({...s,unassigned:s.unassigned.filter(x=>x.id!==e.id),reqs:{...s.reqs,[rid]:{status:(s.reqs[rid]||{}).status&&s.reqs[rid].status!=="Requested"?s.reqs[rid].status:"Received",files:[...((s.reqs[rid]||{}).files||[]),e]}}}));
+  const rm=async(rid,e)=>{try{if(svc.assets)await svc.assets.delete(e.id);}catch(x){} upd(s=>({...s,reqs:{...s.reqs,[rid]:{...s.reqs[rid],files:s.reqs[rid].files.filter(x=>x.id!==e.id)}}}));};
+  const setSt=(rid,st)=>upd(s=>({...s,reqs:{...s.reqs,[rid]:{...(s.reqs[rid]||{}),status:st}}}));
+  return html`<div class="space-y-5">
+    <div class="card p-5"><div class="flex justify-between items-end mb-2"><div><div class="text-sm muted">Document request tracker</div><div class="text-3xl font-semibold">${got}/${total} <span class="text-base muted font-normal">requests have files</span></div></div>
+      <div class="text-xs muted text-right">${STATUSES.map(s=>s+": "+REQS.filter(r=>statusOf(S,r[0])===s).length).join(" · ")}</div></div><${Progress} pct=${got/total*100} color="#12306b"/></div>
+    <label class="card p-6 block text-center cursor-pointer" style=${{borderStyle:"dashed"}} onDragOver=${e=>e.preventDefault()} onDrop=${e=>{e.preventDefault();add([...e.dataTransfer.files]);}}>
+      <div class="font-semibold">${busy?"Uploading…":"Drop files here or click to browse"}</div>
+      <div class="text-xs muted mt-1">Files are auto-matched to a request by filename (e.g. “loss_runs_2025.pdf”). Accepted types: PDF, images, CSV, text, JSON · 20 MB max.</div>
+      <input type="file" multiple class="hidden" onChange=${e=>{add([...e.target.files]);e.target.value="";}}/></label>
+    ${svc.msg?html`<div class="card p-3 text-sm" style=${{borderColor:"#e11d48"}}>${svc.msg}</div>`:null}
+    ${S.unassigned.length?html`<div class="card p-4"><div class="font-semibold text-sm mb-2">Unmatched files (${S.unassigned.length}) — assign to a request</div>${S.unassigned.map(e=>html`<div key=${e.id} class="flex flex-wrap gap-2 items-center text-sm py-1"><a class="brand underline" href=${e.url} target="_blank" rel="noopener">${e.name}</a>
+      <select class="num" style=${{width:"16rem",textAlign:"left"}} value="" onChange=${ev=>ev.target.value&&assign(e,ev.target.value)}><option value="">Assign to…</option>${REQS.map(r=>html`<option key=${r[0]} value=${r[0]}>${r[1]} · ${r[2]}</option>`)}</select></div>`)}</div>`:null}
+    ${CATS.map(c=>html`<div key=${c} class="card p-4"><h3 class="font-semibold mb-2">${ICON[c]} ${c}</h3>
+      ${REQS.filter(r=>r[1]===c).map(r=>{const id=r[0],fs=(S.reqs[id]||{}).files||[];return html`<div key=${id} class="border-t line py-3 text-sm">
+        <div class="flex flex-wrap gap-2 items-center justify-between"><div class="font-medium flex items-center gap-2"><span style=${{width:9,height:9,borderRadius:99,background:SCOL[statusOf(S,id)],display:"inline-block"}}></span>${r[2]}</div>
+        <div class="flex gap-2 items-center"><select class="num" style=${{width:"7.5rem",textAlign:"left"}} value=${statusOf(S,id)} onChange=${e=>setSt(id,e.target.value)}>${STATUSES.map(s=>html`<option key=${s}>${s}</option>`)}</select>
+        <label class="px-3 py-1 rounded-lg soft cursor-pointer text-xs font-medium">Upload<input type="file" multiple class="hidden" onChange=${e=>{add([...e.target.files],id);e.target.value="";}}/></label></div></div>
+        ${fs.length?html`<ul class="mt-1">${fs.map(e=>html`<li key=${e.id} class="text-xs muted flex gap-3"><a class="brand underline" href=${e.url} target="_blank" rel="noopener">${e.name}</a><span>${new Date(e.at).toLocaleDateString()}</span><button class="underline" onClick=${()=>rm(id,e)}>remove</button></li>`)}</ul>`:null}</div>`;})}</div>`)}
+  </div>`;
+}
+
+function NI({v,on,w}){return html`<input class="num" style=${w?{width:w}:null} type="number" step="any" placeholder="—" value=${v==null?"":v} onChange=${e=>on(num(e.target.value))}/>`;}
+
+function Benchmark({S,upd}){
+  const rows=METRICS.map(([m,dir],i)=>({m,dir,...(S.bench[i]||{})}));
+  const set=(i,k,v)=>upd(s=>({...s,bench:{...s.bench,[i]:{...(s.bench[i]||{}),[k]:v}}}));
+  const K=["Low","Medium","High","Not rated"],counts={};K.forEach(k=>counts[k]=0);rows.forEach(r=>counts[riskOf(r)]++);
+  return html`<div class="space-y-5">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">${K.map(k=>html`<div key=${k} class="card p-4"><div class="text-xs muted">${k==="Not rated"?k:k+" risk"}</div><div class="text-2xl font-semibold flex items-center gap-2"><span style=${{width:10,height:10,borderRadius:99,background:DOT[k],display:"inline-block"}}></span>${counts[k]}</div></div>`)}</div>
+    <div class="card p-2 scroll"><table class="w-full text-sm" style=${{minWidth:760}}>
+      <thead><tr class="muted text-left text-xs uppercase tracking-wide"><th class="p-3">Metric</th><th class="p-3 text-right">Target</th><th class="p-3 text-right">Peer median</th><th class="p-3 text-right">Best practice</th><th class="p-3 text-right">Gap to best practice</th><th class="p-3">Risk vs. peers</th></tr></thead>
+      <tbody>${rows.map((r,i)=>{const k=riskOf(r);const g=(r.t==null||r.bp==null)?"—":r.bp===0?(r.t===0?"At best practice":"+"+r.t+" over"):((r.t-r.bp)/Math.abs(r.bp)*100>0?"+":"")+((r.t-r.bp)/Math.abs(r.bp)*100).toFixed(1)+"%";return html`<tr key=${i} class="border-t line"><td class="p-3 font-medium">${r.m}</td>
+        <td class="p-3 text-right"><${NI} v=${r.t} on=${v=>set(i,"t",v)}/></td><td class="p-3 text-right"><${NI} v=${r.b} on=${v=>set(i,"b",v)}/></td><td class="p-3 text-right"><${NI} v=${r.bp} on=${v=>set(i,"bp",v)}/></td>
+        <td class="p-3 text-right">${g}</td><td class="p-3"><span class=${"px-2.5 py-1 rounded-full text-xs font-semibold ring-1 "+BADGE[k]}>${k==="Not rated"?k:k+" Risk"}</span></td></tr>`;})}</tbody></table></div>
+    <p class="text-xs muted">Enter the target’s metrics and peer data for similar-size, same-industry companies. Risk is rated once target and peer median are entered: adverse variance ≤5% Low, ≤15% Medium, above 15% High.</p></div>`;
+}
+
+function Tcor({S,upd}){
+  const T=S.tcor,rev=T.rev,lines=TCOR.filter(x=>T.inc||(x[0]!=="eb"&&x[0]!=="rp"));
+  const set=(grp,k,v)=>upd(s=>({...s,tcor:{...s.tcor,[grp]:{...s.tcor[grp],[k]:v}}}));
+  const tot=lines.reduce((a,x)=>a+(T.v[x[0]]||0),0);
+  const pl=rev?lines.filter(x=>T.p[x[0]]!=null):[];
+  const peerD=pl.reduce((a,x)=>a+rev*10*T.p[x[0]],0), actD=pl.reduce((a,x)=>a+(T.v[x[0]]||0),0), gap=actD-peerD;
+  const mx=Math.max(1,...lines.map(x=>Math.max(T.v[x[0]]||0,rev&&T.p[x[0]]!=null?rev*10*T.p[x[0]]:0)));
+  return html`<div class="space-y-5">
+    <div class="grid sm:grid-cols-4 gap-3">
+      <div class="card p-4"><div class="text-xs muted">Total cost of risk</div><div class="text-xl font-semibold brand">${fk(tot)}</div></div>
+      <div class="card p-4"><div class="text-xs muted">% of revenue</div><div class="text-xl font-semibold">${rev?(tot/(rev*1000)*100).toFixed(2)+"%":"—"}</div></div>
+      <div class="card p-4"><div class="text-xs muted">Peer TCOR (lines with peer data)</div><div class="text-xl font-semibold">${pl.length?fk(peerD):"—"}</div></div>
+      <div class="card p-4"><div class="text-xs muted">${gap>0?"Excess vs. peers":"Vs. peers"}</div><div class="text-xl font-semibold" style=${{color:pl.length?(gap>0?"#e11d48":"#10b981"):"inherit"}}>${pl.length?(gap<0?"-":"")+fk(Math.abs(gap)):"—"}</div></div></div>
+    <div class="card p-5"><div class="flex flex-wrap gap-4 items-center mb-4 text-sm"><label>Target revenue ($M) <span class="ml-2"><${NI} v=${rev} on=${v=>upd(s=>({...s,tcor:{...s.tcor,rev:v>0?v:undefined}}))}/></span></label>
+      <label class="flex gap-2 items-center"><input type="checkbox" checked=${T.inc} onChange=${()=>upd(s=>({...s,tcor:{...s.tcor,inc:!s.tcor.inc}}))}/> Include employer benefits & retirement cost</label></div>
+      <div class="space-y-4">${lines.map(x=>{const v=T.v[x[0]]||0,pp=T.p[x[0]],pd=rev&&pp!=null?rev*10*pp:null;return html`<div key=${x[0]}>
+        <div class="flex flex-wrap justify-between items-center gap-2 text-sm mb-1"><span class="font-medium">${x[1]}</span>
+        <span class="muted text-xs flex flex-wrap items-center gap-2">${rev&&v?(v/(rev*10)).toFixed(2)+"% of rev":""}<${NI} v=${T.v[x[0]]} on=${n=>set("v",x[0],n)} w="6rem"/> $K · peer <${NI} v=${pp} on=${n=>set("p",x[0],n)} w="4.5rem"/> % of rev</span></div>
+        ${rev?html`<div class="relative h-3 rounded-full soft"><div class="h-3 rounded-full" style=${{width:v/mx*100+"%",background:pd==null?"#2f5bd8":v>pd*1.15?"#e11d48":v>pd?"#f59e0b":"#10b981"}}></div>${pd!=null?html`<div style=${{position:"absolute",top:-3,bottom:-3,left:pd/mx*100+"%",width:2,background:"var(--text)"}}></div>`:null}</div>`:null}</div>`;})}</div>
+      <p class="text-xs muted mt-4">Enter amounts in $K and the peer cost as a % of revenue. Bars appear once revenue is entered; the black marker is the peer benchmark.</p></div></div>`;
+}
+
+function Slider({label,hint,min,max,step,value,set,fmt}){
+  return html`<div><div class="flex justify-between text-sm mb-1"><span class="font-medium">${label}</span><span class="font-semibold brand">${fmt(value)}</span></div>
+  <input type="range" min=${min} max=${max} step=${step} value=${value} onInput=${e=>set(parseFloat(e.target.value))}/><div class="text-xs muted mt-1">${hint}</div></div>`;
+}
+function Calc({S,upd}){
+  const c=S.calc,g=(k)=>c[k]||0,set=(k,v)=>upd(s=>({...s,calc:{...s.calc,[k]:v}}));
+  const pcI=-g("pc")/100*g("pcB"),benI=-g("ben")/100*g("benB"),retI=-g("ret")/100*g("retB"),tailI=-g("tail")/1000,rec=pcI+benI+retI,net=rec+tailI,base=g("base"),pro=base+net;
+  const steps=[{l:"Base EBITDA",v:base,t:1},{l:"P&C",v:pcI},{l:"Benefits",v:benI},{l:"Retirement",v:retI},{l:"D&O tail",v:tailI},{l:"Pro-forma",v:pro,t:1}];
+  const lo=Math.min(base,pro)-Math.abs(base)*0.1-0.5,hi=Math.max(base,pro)+Math.abs(base)*0.03+0.2,H=220,y=x=>(x-lo)/(hi-lo)*H;let run=base;
+  const bars=steps.map(s=>{if(s.t)return{...s,bot:0,h:Math.max(2,y(s.v))};const a=run,b=run+s.v;run=b;return{...s,bot:y(Math.min(a,b)),h:Math.max(2,Math.abs(y(a)-y(b)))};});
+  const F=(l,k)=>html`<label class="text-sm block">${l}<div class="mt-1"><${NI} v=${c[k]} on=${v=>set(k,v)} w="100%"/></div></label>`;
+  return html`<div class="grid lg:grid-cols-5 gap-5"><div class="card p-5 space-y-5 lg:col-span-2"><h3 class="font-semibold">Baseline inputs ($M)</h3>
+    <div class="grid grid-cols-2 gap-3">${F("Base EBITDA","base")}${F("P&C premium","pcB")}${F("Health & welfare spend","benB")}${F("Retirement employer cost","retB")}</div>
+    <h3 class="font-semibold pt-2">Scenario sliders</h3>
+    <${Slider} label="P&C premium variance" hint="applied to P&C premium baseline" min=${-20} max=${40} step=${1} value=${g("pc")} set=${v=>set("pc",v)} fmt=${v=>(v>0?"+":"")+v+"%"}/>
+    <${Slider} label="Benefits contribution delta" hint="applied to health & welfare spend" min=${-10} max=${20} step=${0.5} value=${g("ben")} set=${v=>set("ben",v)} fmt=${v=>(v>0?"+":"")+v+"%"}/>
+    <${Slider} label="Retirement contribution / fee delta" hint="match harmonization, plan fees, true-ups" min=${-20} max=${30} step=${0.5} value=${g("ret")} set=${v=>set("ret",v)} fmt=${v=>(v>0?"+":"")+v+"%"}/>
+    <${Slider} label="D&O tail cost (one-time)" hint="run-off policy, treated as one-time" min=${0} max=${2000} step=${25} value=${g("tail")} set=${v=>set("tail",v)} fmt=${v=>"$"+v+"K"}/></div>
+    <div class="space-y-5 lg:col-span-3"><div class="grid grid-cols-3 gap-3">
+      <div class="card p-4"><div class="text-xs muted">Recurring impact</div><div class="text-xl font-semibold" style=${{color:rec<0?"#e11d48":"inherit"}}>${fmtM(rec)}</div></div>
+      <div class="card p-4"><div class="text-xs muted">Net EBITDA impact</div><div class="text-xl font-semibold" style=${{color:net<0?"#e11d48":"inherit"}}>${fmtM(net)}</div></div>
+      <div class="card p-4"><div class="text-xs muted">Pro-forma EBITDA</div><div class="text-xl font-semibold brand">${base?"$"+pro.toFixed(2)+"M":"—"}</div></div></div>
+    <div class="card p-5"><h3 class="font-semibold mb-4">EBITDA bridge</h3>${base>0?html`<div><div class="flex items-end justify-around gap-2" style=${{height:H+"px"}}>
+      ${bars.map(b=>html`<div key=${b.l} class="flex-1 relative h-full"><div class="bar absolute left-1/4 right-1/4 rounded-md" style=${{bottom:b.bot+"px",height:b.h+"px",background:b.t?"#12306b":(b.v<0?"#e11d48":"#10b981")}}></div></div>`)}</div>
+      <div class="flex justify-around gap-2 mt-2 text-center">${bars.map(b=>html`<div key=${b.l} class="flex-1 text-xs"><div class="font-semibold">${b.t?"$"+b.v.toFixed(1)+"M":fmtM(b.v)}</div><div class="muted">${b.l}</div></div>`)}</div>
+      <div class="text-xs muted mt-3">Pro-forma impact: ${(net/base*100).toFixed(1)}% of base EBITDA.</div></div>`:html`<div class="text-sm muted">Enter base EBITDA to draw the bridge.</div>`}</div></div></div>`;
+}
+
+function App(){
+  const [S,setS]=useState(INIT),[i,setI]=useState(0),[msg,setMsg]=useState(""),[assets,setAssets]=useState(null),[sync,setSync]=useState("local");
+  const ref=useRef(INIT),dbr=useRef(null),tm=useRef(null);
+  useEffect(()=>{(async()=>{
+    try{if(!window.claude||!claude.use)return;
+      const a=await claude.use("assets");setAssets(a);
+      const db=await claude.use("db");if(!db)return;const d=db.doc("dd/state2");dbr.current=d;
+      d.onSnapshot(s=>{if(s.metadata&&s.metadata.hasPendingWrites)return;const x=s.exists&&s.data();if(x&&x.json){try{const p=JSON.parse(x.json);ref.current={...INIT,...p};setS(ref.current);}catch(e){}}setSync("saved");},()=>setSync("local"));
+    }catch(e){}})();},[]);
+  const upd=(fn)=>{const n=fn(ref.current);ref.current=n;setS(n);clearTimeout(tm.current);tm.current=setTimeout(()=>{const d=dbr.current;if(d){setSync("saving");d.set({json:JSON.stringify(ref.current)}).then(()=>setSync("saved")).catch(()=>setSync("local"));}},500);};
+  const tabs=[["Audit Checklist",Checklist],["Document Tracker",Docs],["Benchmarking",Benchmark],["Total Cost of Risk",Tcor],["Pro-Forma EBITDA",Calc]];
+  const View=tabs[i][1];
+  const [rc,setRc]=useState(false);
+  const reset=async()=>{if(!rc){setRc(true);setTimeout(()=>setRc(false),4000);return;}setRc(false);
+    const fs=Object.values(ref.current.reqs).flatMap(r=>r.files||[]).concat(ref.current.unassigned);
+    for(const f of fs){try{if(assets)await assets.delete(f.id);}catch(e){}}
+    upd(()=>JSON.parse(JSON.stringify(INIT)));setMsg("");};
+  return html`<div class="max-w-6xl mx-auto p-4 sm:p-8"><header class="mb-6 flex flex-wrap justify-between items-end gap-2"><div><div class="text-xs font-semibold tracking-widest uppercase muted">M&amp;A Due Diligence · Risk · EH&amp;B · Retirement</div>
+    <h1 class="text-2xl sm:text-3xl font-semibold mt-1">Risk, EH&amp;B, Retirement Diligence</h1></div>
+    <div class="text-xs muted flex items-center gap-3"><span>${sync==="local"?"Changes not saved in this view":sync==="saving"?"Saving…":"All changes saved"}</span><button class="px-3 py-1 rounded-lg soft font-medium" style=${{color:rc?"#e11d48":"inherit"}} onClick=${reset}>${rc?"Click again to erase everything":"Reset all data"}</button></div></header>
+    <nav class="flex gap-1 p-1 rounded-xl soft mb-6 overflow-x-auto" style=${{width:"fit-content",maxWidth:"100%"}}>${tabs.map(([n],j)=>html`<button key=${n} onClick=${()=>setI(j)} class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap" style=${{background:i===j?"var(--card)":"transparent",boxShadow:i===j?"0 1px 3px rgba(0,0,0,.12)":"none",color:i===j?"var(--text)":"var(--muted)"}}>${n}</button>`)}</nav>
+    <${View} S=${S} upd=${upd} svc=${{assets,msg,setMsg}}/></div>`;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(html`<${App}/>`);
+</script>
+</body>
+</html>
